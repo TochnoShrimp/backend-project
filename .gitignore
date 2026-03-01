@@ -1,0 +1,39 @@
+# Зависимости
+vendor/
+
+# Скомпилированные файлы
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Директории Go
+/bin/
+/pkg/
+
+# Среда и конфиги
+.env
+.env.local
+.env.production
+.env.example  # Не игнорируем example!
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Логи
+*.log
+
+# Бэкапы
+*.bak
+*.old
+
+# Базы данных (если вдруг)
+*.db
+*.sqlite
