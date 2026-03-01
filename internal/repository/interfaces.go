@@ -11,3 +11,14 @@ type UserRepository interface {
 	GetByID(ctx context.Context, id int) (*domain.User, error)
 	Update(ctx context.Context, userID int, updates map[string]interface{}) error
 }
+
+type IncidentRepository interface {
+	Create(ctx context.Context, incident *domain.Incident) error
+	GetByID(ctx context.Context, id int) (*domain.Incident, error)
+	GetByUser(ctx context.Context, userID int) ([]domain.Incident, error)
+	UpdateStatus(ctx context.Context, id int, status string) error
+}
+
+type RubricRepository interface {
+	GetAll(ctx context.Context) ([]domain.Rubric, error)
+}

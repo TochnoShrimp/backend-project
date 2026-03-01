@@ -27,12 +27,18 @@ func main() {
 
 	// Создаем репозитории
 	userRepo := postgres.NewUserRepo(db)
+	incidentRepo := postgres.NewIncidentRepo(db)
+	rubricRepo := postgres.NewRubricRepo(db)
 
 	// Создаем сервисы
 	authService := service.NewAuthService(userRepo, cfg.JWTSecret)
+	incidentService := service.NewIncidentService(incidentRepo)
+	rubricService := service.NewRubricService(rubricRepo)
 
 	// Создаем обработчики
 	authHandler := handler.NewAuthHandler(authService)
+	incidentHandler := handler.NewIncidentHandler(incidentService)
+	rubricHandler := handler.NewRubricHandler(rubricService)
 
 	// Создаем роутер Gin
 	router := gin.Default()
@@ -40,7 +46,7 @@ func main() {
 	// Группа API v1
 	api := router.Group("/api/v1")
 	{
-		// Публичные маршруты (не требуют авторизации)
+		// Публичные маршруты
 		api.GET("/health", func(c *gin.Context) {
 			c.JSON(200, gin.H{
 				"status":  "ok",
@@ -48,7 +54,10 @@ func main() {
 			})
 		})
 
-		// Маршруты авторизации (тоже публичные)
+		// Рубрики (публичные)
+		api.GET("/rubrics", rubricHandler.GetRubrics)
+
+		// Маршруты авторизации
 		auth := api.Group("/auth")
 		{
 			auth.POST("/register", authHandler.Register)
@@ -56,11 +65,17 @@ func main() {
 		}
 
 		// Защищенные маршруты (требуют JWT токен)
-		protected := api.Group("/protected")
+		protected := api.Group("/")
 		protected.Use(middleware.AuthMiddleware(authService))
 		{
+			// Профиль
 			protected.GET("/profile", authHandler.GetProfile)
-			protected.PUT("/profile", authHandler.UpdateProfile) // 👈 ТЕПЕРЬ ПРАВИЛЬНО
+			protected.PUT("/profile", authHandler.UpdateProfile)
+
+			// Инциденты
+			protected.POST("/incidents", incidentHandler.CreateIncident)
+			protected.GET("/incidents/my", incidentHandler.GetUserIncidents)
+			protected.GET("/incidents/:id", incidentHandler.GetIncidentByID)
 		}
 	}
 
