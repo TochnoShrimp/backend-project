@@ -48,12 +48,13 @@ type ProfileResponse struct {
 	ID         int     `json:"id"`
 	Login      string  `json:"login"`
 	Email      string  `json:"email"`
+	Role       string  `json:"role"`
 	FirstName  *string `json:"first_name,omitempty"`
 	LastName   *string `json:"last_name,omitempty"`
 	Patronymic *string `json:"patronymic,omitempty"`
 	Phone      *string `json:"phone,omitempty"`
 	City       string  `json:"city"`
-	AvatarURL  *string `json:"avatar_url,omitempty"` // 👈 НОВОЕ ПОЛЕ
+	AvatarURL  *string `json:"avatar_url,omitempty"`
 }
 
 type UpdateProfileRequest struct {
@@ -127,6 +128,7 @@ type LoginResponse struct {
 	Token string `json:"token"`
 	Login string `json:"login"`
 	ID    int    `json:"id"`
+	Role  string `json:"role"`
 }
 
 // Login обработчик входа
@@ -159,6 +161,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		Token: token,
 		Login: user.Login,
 		ID:    user.ID,
+		Role:  user.Role,
 	})
 }
 
@@ -180,16 +183,18 @@ func (h *AuthHandler) GetProfile(c *gin.Context) {
 		return
 	}
 
+	// 👇 ВАЖНО: добавить Role в ответ
 	c.JSON(http.StatusOK, ProfileResponse{
 		ID:         user.ID,
 		Login:      user.Login,
 		Email:      user.Email,
+		Role:       user.Role, // 👈 ДОБАВИТЬ ЭТУ СТРОКУ
 		FirstName:  user.FirstName,
 		LastName:   user.LastName,
 		Patronymic: user.Patronymic,
 		Phone:      user.Phone,
 		City:       user.City,
-		AvatarURL:  user.AvatarURL, // 👈 НОВОЕ ПОЛЕ
+		AvatarURL:  user.AvatarURL,
 	})
 }
 

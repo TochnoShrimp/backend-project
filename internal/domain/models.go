@@ -12,36 +12,6 @@ type Point struct {
 	Lng float64 `json:"lng" db:"longitude"`
 }
 
-// Scan реализует интерфейс sql.Scanner для чтения из БД
-/*func (p *Point) Scan(value interface{}) error {
-	if value == nil {
-		return nil
-	}
-
-	fmt.Printf("[DEBUG] Point.Scan получил тип: %T\n", value)
-
-	switch v := value.(type) {
-	case []byte:
-		// Это WKB формат - нужно декодировать
-		// Для простоты пока используем ST_AsText в запросе
-		fmt.Printf("[DEBUG] Получены бинарные данные, длина: %d байт\n", len(v))
-		return nil
-	case string:
-		// Если вдруг придет текст
-		clean := strings.Trim(v, "()POINT ")
-		parts := strings.FieldsFunc(clean, func(r rune) bool {
-			return r == ',' || r == ' '
-		})
-
-		if len(parts) >= 2 {
-			fmt.Sscanf(parts[0], "%f", &p.Lng)
-			fmt.Sscanf(parts[1], "%f", &p.Lat)
-		}
-	}
-
-	return nil
-}*/
-
 // Value реализует интерфейс driver.Valuer для сохранения в БД
 func (p Point) Value() (driver.Value, error) {
 	return fmt.Sprintf("POINT(%f %f)", p.Lng, p.Lat), nil
@@ -53,6 +23,7 @@ type User struct {
 	Login        string    `db:"login" json:"login"`
 	Email        string    `db:"email" json:"email"`
 	PasswordHash string    `db:"password_hash" json:"-"`
+	Role         string    `db:"role" json:"role"`
 	FirstName    *string   `db:"first_name" json:"first_name,omitempty"`
 	LastName     *string   `db:"last_name" json:"last_name,omitempty"`
 	Patronymic   *string   `db:"patronymic" json:"patronymic,omitempty"`

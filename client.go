@@ -67,6 +67,7 @@ type ProfileResponse struct {
 	Phone      *string `json:"phone,omitempty"`
 	City       string  `json:"city"`
 	AvatarURL  *string `json:"avatar_url,omitempty"`
+	Role       string  `json:"role"`
 }
 
 type UpdateProfileRequest struct {
@@ -119,6 +120,11 @@ type IncidentResponse struct {
 	CreatedAt   string  `json:"created_at"`
 }
 
+// Структура для обновления статуса
+type UpdateStatusRequest struct {
+	Status string `json:"status"`
+}
+
 func main() {
 	scanner := bufio.NewScanner(os.Stdin)
 
@@ -149,6 +155,10 @@ func main() {
 		case 6:
 			createIncident(scanner)
 		case 7:
+			getAllIncidents()
+		case 8:
+			updateIncidentStatus(scanner)
+		case 9:
 			fmt.Println("👋 До свидания!")
 			os.Exit(0)
 		default:
@@ -168,7 +178,9 @@ func showMenu() {
 	fmt.Println("4. ✏️  Редактировать профиль")
 	fmt.Println("5. 📋 Мои заявки")
 	fmt.Println("6. ➕ Создать заявку")
-	fmt.Println("7. 🚪 Выход")
+	fmt.Println("7. 📊 Все заявки (админ)")
+	fmt.Println("8. 🔄 Изменить статус заявки (админ)")
+	fmt.Println("9. 🚪 Выход")
 	fmt.Println(line)
 }
 
@@ -379,6 +391,7 @@ func getProfile() {
 	fmt.Printf("   ID:        %d\n", profile.ID)
 	fmt.Printf("   Логин:     %s\n", profile.Login)
 	fmt.Printf("   Email:     %s\n", profile.Email)
+	fmt.Printf("   Роль:      %s\n", profile.Role)
 	fmt.Printf("   Имя:       %s\n", getStringValue(profile.FirstName))
 	fmt.Printf("   Фамилия:   %s\n", getStringValue(profile.LastName))
 	fmt.Printf("   Отчество:  %s\n", getStringValue(profile.Patronymic))
@@ -445,22 +458,22 @@ func updateProfile(scanner *bufio.Scanner) {
 	reqBody := UpdateProfileRequest{}
 
 	// Добавляем только заполненные поля (пустые = оставить как есть)
-	if firstName != "" {
+	if firstName != "" && firstName != getStringValue(currentProfile.FirstName) {
 		reqBody.FirstName = &firstName
 	}
-	if lastName != "" {
+	if lastName != "" && lastName != getStringValue(currentProfile.LastName) {
 		reqBody.LastName = &lastName
 	}
-	if patronymic != "" {
+	if patronymic != "" && patronymic != getStringValue(currentProfile.Patronymic) {
 		reqBody.Patronymic = &patronymic
 	}
-	if phone != "" {
+	if phone != "" && phone != getStringValue(currentProfile.Phone) {
 		reqBody.Phone = &phone
 	}
-	if city != "" {
+	if city != "" && city != currentProfile.City {
 		reqBody.City = &city
 	}
-	if avatarURL != "" {
+	if avatarURL != "" && avatarURL != getStringValue(currentProfile.AvatarURL) {
 		reqBody.AvatarURL = &avatarURL
 	}
 
@@ -513,6 +526,7 @@ func updateProfile(scanner *bufio.Scanner) {
 	fmt.Printf("   ID:        %d\n", profile.ID)
 	fmt.Printf("   Логин:     %s\n", profile.Login)
 	fmt.Printf("   Email:     %s\n", profile.Email)
+	fmt.Printf("   Роль:      %s\n", profile.Role)
 	fmt.Printf("   Имя:       %s\n", getStringValue(profile.FirstName))
 	fmt.Printf("   Фамилия:   %s\n", getStringValue(profile.LastName))
 	fmt.Printf("   Отчество:  %s\n", getStringValue(profile.Patronymic))
@@ -716,6 +730,172 @@ func getMyIncidents() {
 		fmt.Printf("   Создано:     %s\n", inc.CreatedAt)
 	}
 	fmt.Println(line)
+}
+
+// ==================== АДМИНСКИЕ ФУНКЦИИ ====================
+
+func getAllIncidents() {
+	fmt.Println("\n--- ВСЕ ЗАЯВКИ (АДМИН) ---")
+
+	if storage.token == "" {
+		fmt.Println("❌ Сначала нужно войти в систему")
+		return
+	}
+
+	// Создаем GET запрос
+	req, err := http.NewRequest("GET", baseURL+"/admin/incidents", nil)
+	if err != nil {
+		fmt.Println("❌ Ошибка создания запроса:", err)
+		return
+	}
+
+	req.Header.Set("Authorization", "Bearer "+storage.token)
+
+	client := &http.Client{}
+	resp, err := client.Do(req)
+	if err != nil {
+		fmt.Println("❌ Ошибка подключения к серверу:", err)
+		return
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+
+	if resp.StatusCode == http.StatusForbidden {
+		fmt.Println("❌ Доступ запрещен. Требуются права администратора.")
+		return
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		fmt.Printf("❌ Ошибка получения заявок (код %d): %s\n", resp.StatusCode, string(body))
+		return
+	}
+
+	// Парсим ответ
+	var incidents []IncidentResponse
+	if err := json.Unmarshal(body, &incidents); err != nil {
+		fmt.Println("❌ Ошибка обработки ответа:", err)
+		return
+	}
+
+	if len(incidents) == 0 {
+		fmt.Println("\n📭 Заявок пока нет")
+		return
+	}
+
+	fmt.Printf("\n📋 ВСЕГО ЗАЯВОК: %d\n", len(incidents))
+	line := strings.Repeat("-", 50)
+
+	for i, inc := range incidents {
+		fmt.Println(line)
+		fmt.Printf("   Заявка #%d\n", i+1)
+		fmt.Printf("   ID:          %d\n", inc.ID)
+		fmt.Printf("   Пользователь: %d\n", inc.UserID)
+		fmt.Printf("   Рубрика:     %d\n", inc.RubricID)
+		fmt.Printf("   Название:    %s\n", inc.Title)
+		fmt.Printf("   Описание:    %s\n", inc.Description)
+		fmt.Printf("   Координаты:  %.6f, %.6f\n", inc.Lat, inc.Lng)
+		if inc.AddressText != nil {
+			fmt.Printf("   Адрес:       %s\n", *inc.AddressText)
+		}
+		fmt.Printf("   Статус:      %s\n", inc.Status)
+		fmt.Printf("   Создано:     %s\n", inc.CreatedAt)
+	}
+	fmt.Println(line)
+}
+
+func updateIncidentStatus(scanner *bufio.Scanner) {
+	fmt.Println("\n--- ИЗМЕНЕНИЕ СТАТУСА ЗАЯВКИ (АДМИН) ---")
+
+	if storage.token == "" {
+		fmt.Println("❌ Сначала нужно войти в систему")
+		return
+	}
+
+	var incidentID int
+	var status string
+	var err error
+
+	fmt.Print("Введите ID заявки: ")
+	scanner.Scan()
+	incidentID, err = strconv.Atoi(scanner.Text())
+	if err != nil {
+		fmt.Println("❌ Неверный ID")
+		return
+	}
+
+	fmt.Println("\nДоступные статусы:")
+	fmt.Println("   active - активна")
+	fmt.Println("   in_progress - в работе")
+	fmt.Println("   resolved - решена")
+	fmt.Println("   rejected - отклонена")
+
+	fmt.Print("Новый статус: ")
+	scanner.Scan()
+	status = scanner.Text()
+
+	// Проверяем допустимость статуса
+	validStatuses := map[string]bool{
+		"active": true, "in_progress": true, "resolved": true, "rejected": true,
+	}
+	if !validStatuses[status] {
+		fmt.Println("❌ Недопустимый статус")
+		return
+	}
+
+	// Создаем запрос
+	reqBody := UpdateStatusRequest{
+		Status: status,
+	}
+
+	jsonData, err := json.Marshal(reqBody)
+	if err != nil {
+		fmt.Println("❌ Ошибка формирования запроса:", err)
+		return
+	}
+
+	// Создаем PUT запрос
+	url := fmt.Sprintf("%s/admin/incidents/%d/status", baseURL, incidentID)
+	req, err := http.NewRequest("PUT", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		fmt.Println("❌ Ошибка создания запроса:", err)
+		return
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+storage.token)
+
+	client := &http.Client{}
+	resp, err := client.Do(req)
+	if err != nil {
+		fmt.Println("❌ Ошибка подключения к серверу:", err)
+		return
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+
+	if resp.StatusCode == http.StatusForbidden {
+		fmt.Println("❌ Доступ запрещен. Требуются права администратора.")
+		return
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		fmt.Printf("❌ Ошибка обновления статуса (код %d): %s\n", resp.StatusCode, string(body))
+		return
+	}
+
+	// Парсим ответ
+	var response map[string]interface{}
+	json.Unmarshal(body, &response)
+
+	fmt.Println("\n✅ СТАТУС УСПЕШНО ОБНОВЛЕН!")
+	if msg, ok := response["message"]; ok {
+		fmt.Printf("   %s\n", msg)
+	}
+	if newStatus, ok := response["status"]; ok {
+		fmt.Printf("   Новый статус: %s\n", newStatus)
+	}
 }
 
 // ==================== РУБРИКИ ====================

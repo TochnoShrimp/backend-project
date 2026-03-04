@@ -44,7 +44,7 @@ func (r *UserRepo) Create(ctx context.Context, user *domain.User) error {
 func (r *UserRepo) GetByID(ctx context.Context, id int) (*domain.User, error) {
 	var user domain.User
 	query := `
-        SELECT id, login, email, password_hash,
+        SELECT id, login, email, password_hash, role,
                first_name, last_name, patronymic, phone,
                city, avatar_url, created_at, updated_at
         FROM users WHERE id = $1
@@ -64,7 +64,7 @@ func (r *UserRepo) GetByID(ctx context.Context, id int) (*domain.User, error) {
 func (r *UserRepo) GetByLogin(ctx context.Context, login string) (*domain.User, error) {
 	var user domain.User
 	query := `
-        SELECT id, login, email, password_hash,
+        SELECT id, login, email, password_hash, role,
                first_name, last_name, patronymic, phone,
                city, avatar_url, created_at, updated_at
         FROM users WHERE login = $1
@@ -106,4 +106,17 @@ func (r *UserRepo) Update(ctx context.Context, userID int, updates map[string]in
 
 	_, err := r.db.ExecContext(ctx, query, args...)
 	return err
+}
+
+func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*domain.User, error) {
+	var user domain.User
+	query := `SELECT * FROM users WHERE email = $1`
+	err := r.db.GetContext(ctx, &user, query, email)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &user, nil
 }

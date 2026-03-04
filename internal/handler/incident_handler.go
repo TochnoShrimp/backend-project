@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"app/conscious-citizen/internal/domain"
 	"app/conscious-citizen/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -12,11 +13,13 @@ import (
 
 type IncidentHandler struct {
 	incidentService *service.IncidentService
+	authService     *service.AuthService
 }
 
-func NewIncidentHandler(incidentService *service.IncidentService) *IncidentHandler {
+func NewIncidentHandler(incidentService *service.IncidentService, authService *service.AuthService) *IncidentHandler {
 	return &IncidentHandler{
 		incidentService: incidentService,
+		authService:     authService,
 	}
 }
 
@@ -197,4 +200,139 @@ func (h *IncidentHandler) GetIncidentByID(c *gin.Context) {
 		Status:      incident.Status,
 		CreatedAt:   incident.CreatedAt.Format("2006-01-02 15:04:05"),
 	})
+}
+
+func (h *IncidentHandler) GetAllIncidents(c *gin.Context) {
+	incidents, err := h.incidentService.GetAllIncidents(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "ошибка получения заявок",
+		})
+		return
+	}
+
+	response := make([]IncidentResponse, 0, len(incidents))
+	for _, inc := range incidents {
+		response = append(response, incidentToResponse(inc))
+	}
+
+	c.JSON(http.StatusOK, response)
+}
+
+// UpdateIncidentStatus - обновление статуса заявки (с проверкой направления)
+func (h *IncidentHandler) UpdateIncidentStatus(c *gin.Context) {
+	idStr := c.Param("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "неверный ID",
+		})
+		return
+	}
+
+	var req struct {
+		Status string `json:"status" binding:"required,oneof=active in_progress resolved rejected"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Неверный статус: " + err.Error(),
+		})
+		return
+	}
+
+	// Проверка прав (админ или владелец)
+	userID, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "не авторизован",
+		})
+		return
+	}
+
+	// Получаем информацию о пользователе для проверки роли
+	user, err := h.authService.GetUserByID(c.Request.Context(), userID.(int))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "ошибка получения данных пользователя",
+		})
+		return
+	}
+
+	// Получаем заявку для проверки владельца и текущего статуса
+	incident, err := h.incidentService.GetIncidentByID(c.Request.Context(), id)
+	if err != nil || incident == nil {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": "заявка не найдена",
+		})
+		return
+	}
+
+	// Проверяем права: админ может менять любые, пользователь - только свои
+	if user.Role != "admin" && incident.UserID != userID.(int) {
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "нет прав для изменения этой заявки",
+		})
+		return
+	}
+
+	// Валидация перехода статуса (только в правильном направлении)
+	if !isValidStatusTransition(incident.Status, req.Status) {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "недопустимый переход статуса",
+		})
+		return
+	}
+
+	// Обновляем статус
+	if err := h.incidentService.UpdateStatus(c.Request.Context(), id, req.Status); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "статус обновлен",
+		"status":  req.Status,
+	})
+}
+
+// Вспомогательная функция для проверки переходов статуса
+func isValidStatusTransition(current, new string) bool {
+	// Определяем допустимые переходы
+	transitions := map[string][]string{
+		"active":      {"in_progress", "resolved", "rejected"},
+		"in_progress": {"resolved", "rejected"},
+		"resolved":    {}, // resolved нельзя изменить
+		"rejected":    {}, // rejected нельзя изменить
+	}
+
+	allowed, exists := transitions[current]
+	if !exists {
+		return false
+	}
+
+	for _, s := range allowed {
+		if s == new {
+			return true
+		}
+	}
+	return false
+}
+
+// Вспомогательная функция для преобразования инцидента в ответ
+func incidentToResponse(inc domain.Incident) IncidentResponse {
+	return IncidentResponse{
+		ID:          inc.ID,
+		UserID:      inc.UserID,
+		RubricID:    inc.RubricID,
+		Title:       inc.Title,
+		Description: inc.Description,
+		Lat:         inc.Location.Lat,
+		Lng:         inc.Location.Lng,
+		AddressText: inc.AddressText,
+		Status:      inc.Status,
+		CreatedAt:   inc.CreatedAt.Format("2006-01-02 15:04:05"),
+	}
 }

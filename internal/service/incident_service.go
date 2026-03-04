@@ -67,3 +67,12 @@ func (s *IncidentService) GetUserIncidents(ctx context.Context, userID int) ([]d
 func (s *IncidentService) GetIncidentByID(ctx context.Context, id int) (*domain.Incident, error) {
 	return s.incidentRepo.GetByID(ctx, id)
 }
+
+func (s *IncidentService) GetAllIncidents(ctx context.Context) ([]domain.Incident, error) {
+	return s.incidentRepo.GetAll(ctx)
+}
+
+// UpdateStatus - обновление статуса заявки
+func (s *IncidentService) UpdateStatus(ctx context.Context, id int, status string) error {
+	return s.incidentRepo.UpdateStatus(ctx, id, status)
+}

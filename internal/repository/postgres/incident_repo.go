@@ -152,3 +152,41 @@ func (r *IncidentRepo) UpdateStatus(ctx context.Context, id int, status string) 
 	_, err := r.db.ExecContext(ctx, query, status, id)
 	return err
 }
+
+func (r *IncidentRepo) GetAll(ctx context.Context) ([]domain.Incident, error) {
+	query := `
+		SELECT 
+			id, user_id, rubric_id, title, description,
+			ST_X(location) as longitude, ST_Y(location) as latitude,
+			address_text, status, created_at, updated_at
+		FROM incidents
+		ORDER BY created_at DESC
+	`
+
+	var rows []incidentRow
+	err := r.db.SelectContext(ctx, &rows, query)
+	if err != nil {
+		return nil, err
+	}
+
+	incidents := make([]domain.Incident, 0, len(rows))
+	for _, row := range rows {
+		incidents = append(incidents, domain.Incident{
+			ID:          row.ID,
+			UserID:      row.UserID,
+			RubricID:    row.RubricID,
+			Title:       row.Title,
+			Description: row.Description,
+			Location: domain.Point{
+				Lat: row.Latitude,
+				Lng: row.Longitude,
+			},
+			AddressText: row.AddressText,
+			Status:      row.Status,
+			CreatedAt:   row.CreatedAt,
+			UpdatedAt:   row.UpdatedAt,
+		})
+	}
+
+	return incidents, nil
+}

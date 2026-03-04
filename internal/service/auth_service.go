@@ -37,12 +37,19 @@ func (s *AuthService) Register(
 	login, email, password string,
 	firstName, lastName, patronymic, phone *string,
 	city string,
-	avatarURL *string, // 👈 НОВЫЙ ПАРАМЕТР
+	avatarURL *string,
 ) (*domain.User, string, error) {
 
+	// Проверяем логин
 	existingUser, _ := s.userRepo.GetByLogin(ctx, login)
 	if existingUser != nil {
 		return nil, "", errors.New("пользователь с таким логином уже существует")
+	}
+
+	// проверяем email
+	existingByEmail, _ := s.userRepo.GetByEmail(ctx, email)
+	if existingByEmail != nil {
+		return nil, "", errors.New("пользователь с таким email уже существует")
 	}
 
 	hashedBytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -79,26 +86,22 @@ func (s *AuthService) Register(
 
 // Login - вход пользователя
 func (s *AuthService) Login(ctx context.Context, login, password string) (*domain.User, string, error) {
-	// 1. Ищем пользователя по логину
 	user, err := s.userRepo.GetByLogin(ctx, login)
 	if err != nil || user == nil {
 		return nil, "", errors.New("неверный логин или пароль")
 	}
 
-	// 2. Проверяем пароль
 	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password))
 	if err != nil {
 		return nil, "", errors.New("неверный логин или пароль")
 	}
 
-	// 3. Генерируем токен
 	token, err := s.generateToken(user)
 	if err != nil {
-		log.Printf("Ошибка генерации токена: %v", err)
-		return user, "", errors.New("ошибка при создании токена")
+		return nil, "", err
 	}
 
-	return user, token, nil
+	return user, token, nil // 👢 Здесь user уже должен содержать Role
 }
 
 // generateToken - создает JWT токен для пользователя
