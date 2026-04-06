@@ -17,6 +17,15 @@ func (p Point) Value() (driver.Value, error) {
 	return fmt.Sprintf("POINT(%f %f)", p.Lng, p.Lat), nil
 }
 
+type PasswordReset struct {
+	ID        int       `db:"id" json:"id"`
+	Email     string    `db:"email" json:"email"`
+	Code      string    `db:"code" json:"code"`
+	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
+	Used      bool      `db:"used" json:"used"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
+}
+
 // User - модель пользователя
 type User struct {
 	ID           int       `db:"id" json:"id"`
@@ -29,6 +38,9 @@ type User struct {
 	Patronymic   *string   `db:"patronymic" json:"patronymic,omitempty"`
 	Phone        *string   `db:"phone" json:"phone,omitempty"`
 	City         string    `db:"city" json:"city"`
+	Street       *string   `db:"street" json:"street,omitempty"`       // 👈 ДОБАВИТЬ
+	House        *string   `db:"house" json:"house,omitempty"`         // 👈 ДОБАВИТЬ
+	Apartment    *string   `db:"apartment" json:"apartment,omitempty"` // 👈 ДОБАВИТЬ
 	AvatarURL    *string   `db:"avatar_url" json:"avatar_url,omitempty"`
 	CreatedAt    time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt    time.Time `db:"updated_at" json:"updated_at"`
@@ -44,6 +56,7 @@ type Incident struct {
 	Location    Point     `db:"location" json:"location"`
 	AddressText *string   `db:"address_text" json:"address_text,omitempty"`
 	Status      string    `db:"status" json:"status"`
+	Photos      []string  `db:"-" json:"photos,omitempty"`
 	CreatedAt   time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt   time.Time `db:"updated_at" json:"updated_at"`
 }

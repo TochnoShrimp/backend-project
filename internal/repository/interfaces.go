@@ -1,7 +1,7 @@
 package repository
 
 import (
-	"app/conscious-citizen/internal/domain"
+	"backend-project/internal/domain"
 	"context"
 )
 

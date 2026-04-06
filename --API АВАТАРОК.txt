@@ -1,0 +1,14 @@
+API endpoints:
+Загрузка аватара: POST /api/v1/upload/avatar
+Файл отправляется в поле avatar (multipart/form-data)
+Возвращает URL загруженного аватара
+Требуется JWT токен в заголовке Authorization
+
+Удаление аватара: DELETE /api/v1/upload/avatar
+Удаляет текущий аватар пользователя
+Требуется JWT токен 
+
+
+Доступ к аватарам: GET /uploads/avatars/{filename}
+Статическая отдача файлов
+

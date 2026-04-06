@@ -1,9 +1,11 @@
+// internal/handler/auth_handler.go
 package handler
 
 import (
+	"log"
 	"net/http"
 
-	"app/conscious-citizen/internal/service"
+	"backend-project/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -28,7 +30,10 @@ type RegisterRequest struct {
 	Patronymic *string `json:"patronymic"`
 	Phone      *string `json:"phone"`
 	City       *string `json:"city"`
-	AvatarURL  *string `json:"avatar_url"` // 👈 НОВОЕ ПОЛЕ
+	Street     *string `json:"street"`
+	House      *string `json:"house"`
+	Apartment  *string `json:"apartment"`
+	AvatarURL  *string `json:"avatar_url"`
 }
 
 type RegisterResponse struct {
@@ -40,7 +45,10 @@ type RegisterResponse struct {
 	Patronymic *string `json:"patronymic,omitempty"`
 	Phone      *string `json:"phone,omitempty"`
 	City       string  `json:"city"`
-	AvatarURL  *string `json:"avatar_url,omitempty"` // 👈 НОВОЕ ПОЛЕ
+	Street     *string `json:"street,omitempty"`
+	House      *string `json:"house,omitempty"`
+	Apartment  *string `json:"apartment,omitempty"`
+	AvatarURL  *string `json:"avatar_url,omitempty"`
 	Token      string  `json:"token"`
 }
 
@@ -54,16 +62,39 @@ type ProfileResponse struct {
 	Patronymic *string `json:"patronymic,omitempty"`
 	Phone      *string `json:"phone,omitempty"`
 	City       string  `json:"city"`
+	Street     *string `json:"street,omitempty"`
+	House      *string `json:"house,omitempty"`
+	Apartment  *string `json:"apartment,omitempty"`
 	AvatarURL  *string `json:"avatar_url,omitempty"`
 }
 
 type UpdateProfileRequest struct {
-	FirstName  *string `json:"first_name"`
-	LastName   *string `json:"last_name"`
-	Patronymic *string `json:"patronymic"`
-	Phone      *string `json:"phone"`
-	City       *string `json:"city"`
-	AvatarURL  *string `json:"avatar_url"` // 👈 НОВОЕ ПОЛЕ
+	FirstName       *string `json:"first_name"`
+	LastName        *string `json:"last_name"`
+	Patronymic      *string `json:"patronymic"`
+	Phone           *string `json:"phone"`
+	City            *string `json:"city"`
+	Street          *string `json:"street"`
+	House           *string `json:"house"`
+	Apartment       *string `json:"apartment"`
+	AvatarURL       *string `json:"avatar_url"`
+	CurrentPassword *string `json:"current_password,omitempty"`
+	NewPassword     *string `json:"new_password,omitempty"`
+}
+
+type ForgotPasswordRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+type VerifyResetCodeRequest struct {
+	Email string `json:"email" binding:"required,email"`
+	Code  string `json:"code" binding:"required"`
+}
+
+type ResetPasswordRequest struct {
+	Email       string `json:"email" binding:"required,email"`
+	Code        string `json:"code" binding:"required"`
+	NewPassword string `json:"new_password" binding:"required,min=6"`
 }
 
 // Register обработчик регистрации
@@ -93,7 +124,10 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		req.Patronymic,
 		req.Phone,
 		city,
-		req.AvatarURL, // 👈 НОВЫЙ ПАРАМЕТР
+		req.Street,
+		req.House,
+		req.Apartment,
+		req.AvatarURL,
 	)
 
 	if err != nil {
@@ -112,6 +146,9 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		Patronymic: user.Patronymic,
 		Phone:      user.Phone,
 		City:       user.City,
+		Street:     user.Street,
+		House:      user.House,
+		Apartment:  user.Apartment,
 		AvatarURL:  user.AvatarURL,
 		Token:      token,
 	})
@@ -183,17 +220,19 @@ func (h *AuthHandler) GetProfile(c *gin.Context) {
 		return
 	}
 
-	// 👇 ВАЖНО: добавить Role в ответ
 	c.JSON(http.StatusOK, ProfileResponse{
 		ID:         user.ID,
 		Login:      user.Login,
 		Email:      user.Email,
-		Role:       user.Role, // 👈 ДОБАВИТЬ ЭТУ СТРОКУ
+		Role:       user.Role,
 		FirstName:  user.FirstName,
 		LastName:   user.LastName,
 		Patronymic: user.Patronymic,
 		Phone:      user.Phone,
 		City:       user.City,
+		Street:     user.Street,
+		House:      user.House,
+		Apartment:  user.Apartment,
 		AvatarURL:  user.AvatarURL,
 	})
 }
@@ -215,6 +254,40 @@ func (h *AuthHandler) UpdateProfile(c *gin.Context) {
 		return
 	}
 
+	// Логируем для отладки
+	log.Printf("📝 UpdateProfile для userID: %d", userID)
+	log.Printf("📝 CurrentPassword: %v", req.CurrentPassword)
+	log.Printf("📝 NewPassword: %v", req.NewPassword)
+
+	// Обработка смены пароля
+	if req.CurrentPassword != nil && req.NewPassword != nil {
+		err := h.authService.ChangePassword(
+			c.Request.Context(),
+			userID.(int),
+			*req.CurrentPassword,
+			*req.NewPassword,
+		)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": err.Error(),
+			})
+			return
+		}
+
+		// Если только смена пароля (без других полей)
+		if req.FirstName == nil && req.LastName == nil &&
+			req.Patronymic == nil && req.Phone == nil &&
+			req.City == nil && req.Street == nil &&
+			req.House == nil && req.Apartment == nil &&
+			req.AvatarURL == nil {
+			c.JSON(http.StatusOK, gin.H{
+				"message": "пароль успешно изменен",
+			})
+			return
+		}
+	}
+
+	// Обновление остальных полей профиля
 	updates := make(map[string]interface{})
 
 	if req.FirstName != nil {
@@ -232,7 +305,16 @@ func (h *AuthHandler) UpdateProfile(c *gin.Context) {
 	if req.City != nil {
 		updates["city"] = *req.City
 	}
-	if req.AvatarURL != nil { // 👈 НОВОЕ УСЛОВИЕ
+	if req.Street != nil {
+		updates["street"] = *req.Street
+	}
+	if req.House != nil {
+		updates["house"] = *req.House
+	}
+	if req.Apartment != nil {
+		updates["apartment"] = *req.Apartment
+	}
+	if req.AvatarURL != nil {
 		updates["avatar_url"] = *req.AvatarURL
 	}
 
@@ -260,6 +342,83 @@ func (h *AuthHandler) UpdateProfile(c *gin.Context) {
 		Patronymic: updatedUser.Patronymic,
 		Phone:      updatedUser.Phone,
 		City:       updatedUser.City,
+		Street:     updatedUser.Street,
+		House:      updatedUser.House,
+		Apartment:  updatedUser.Apartment,
 		AvatarURL:  updatedUser.AvatarURL,
+	})
+}
+
+// ForgotPassword обработчик восстановления пароля
+func (h *AuthHandler) ForgotPassword(c *gin.Context) {
+	var req ForgotPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Неверные данные: " + err.Error(),
+		})
+		return
+	}
+
+	err := h.authService.ForgotPassword(c.Request.Context(), req.Email)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "код для восстановления отправлен на email",
+	})
+}
+
+// VerifyResetCode обработчик проверки кода
+func (h *AuthHandler) VerifyResetCode(c *gin.Context) {
+	var req VerifyResetCodeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Неверные данные: " + err.Error(),
+		})
+		return
+	}
+
+	err := h.authService.VerifyResetCode(c.Request.Context(), req.Email, req.Code)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "код подтвержден",
+	})
+}
+
+// ResetPassword обработчик сброса пароля
+func (h *AuthHandler) ResetPassword(c *gin.Context) {
+	var req ResetPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Неверные данные: " + err.Error(),
+		})
+		return
+	}
+
+	err := h.authService.ResetPassword(
+		c.Request.Context(),
+		req.Email,
+		req.Code,
+		req.NewPassword,
+	)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "пароль успешно сброшен",
 	})
 }

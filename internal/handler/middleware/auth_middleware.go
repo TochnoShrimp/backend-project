@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"app/conscious-citizen/internal/service"
+	"backend-project/internal/service"
 
 	"github.com/gin-gonic/gin"
 )

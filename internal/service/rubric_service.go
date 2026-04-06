@@ -1,8 +1,8 @@
 package service
 
 import (
-	"app/conscious-citizen/internal/domain"
-	"app/conscious-citizen/internal/repository"
+	"backend-project/internal/domain"
+	"backend-project/internal/repository"
 	"context"
 )
 

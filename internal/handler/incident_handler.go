@@ -1,3 +1,4 @@
+// internal/handler/incident_handler.go
 package handler
 
 import (
@@ -5,8 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"app/conscious-citizen/internal/domain"
-	"app/conscious-citizen/internal/service"
+	"backend-project/internal/domain"
+	"backend-project/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -23,41 +24,44 @@ func NewIncidentHandler(incidentService *service.IncidentService, authService *s
 	}
 }
 
-// CreateIncidentRequest - запрос на создание заявки
+// ✅ ДОБАВИТЬ ПОЛЕ PHOTOS
 type CreateIncidentRequest struct {
-	RubricID    int     `json:"rubric_id" binding:"required"`
-	Title       string  `json:"title" binding:"required,min=3,max=200"`
-	Description string  `json:"description" binding:"required,min=5"`
-	Lat         float64 `json:"lat" binding:"required"`
-	Lng         float64 `json:"lng" binding:"required"`
-	AddressText *string `json:"address_text"`
+	RubricID    int      `json:"rubric_id" binding:"required"`
+	Title       string   `json:"title" binding:"required,min=3,max=200"`
+	Description string   `json:"description" binding:"required,min=5"`
+	Lat         float64  `json:"lat" binding:"required"`
+	Lng         float64  `json:"lng" binding:"required"`
+	AddressText *string  `json:"address_text"`
+	Photos      []string `json:"photos,omitempty"` // 👈 ДОБАВИТЬ
 }
 
-// CreateIncidentResponse - ответ при создании заявки
+// ✅ ДОБАВИТЬ ПОЛЕ PHOTOS
 type CreateIncidentResponse struct {
-	ID          int     `json:"id"`
-	RubricID    int     `json:"rubric_id"`
-	Title       string  `json:"title"`
-	Description string  `json:"description"`
-	Lat         float64 `json:"lat"`
-	Lng         float64 `json:"lng"`
-	AddressText *string `json:"address_text,omitempty"`
-	Status      string  `json:"status"`
-	CreatedAt   string  `json:"created_at"`
+	ID          int      `json:"id"`
+	RubricID    int      `json:"rubric_id"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Lat         float64  `json:"lat"`
+	Lng         float64  `json:"lng"`
+	AddressText *string  `json:"address_text,omitempty"`
+	Status      string   `json:"status"`
+	CreatedAt   string   `json:"created_at"`
+	Photos      []string `json:"photos,omitempty"` // 👈 ДОБАВИТЬ
 }
 
-// IncidentResponse - ответ с данными заявки
+// ✅ ДОБАВИТЬ ПОЛЕ PHOTOS
 type IncidentResponse struct {
-	ID          int     `json:"id"`
-	UserID      int     `json:"user_id"`
-	RubricID    int     `json:"rubric_id"`
-	Title       string  `json:"title"`
-	Description string  `json:"description"`
-	Lat         float64 `json:"lat"`
-	Lng         float64 `json:"lng"`
-	AddressText *string `json:"address_text,omitempty"`
-	Status      string  `json:"status"`
-	CreatedAt   string  `json:"created_at"`
+	ID          int      `json:"id"`
+	UserID      int      `json:"user_id"`
+	RubricID    int      `json:"rubric_id"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Lat         float64  `json:"lat"`
+	Lng         float64  `json:"lng"`
+	AddressText *string  `json:"address_text,omitempty"`
+	Status      string   `json:"status"`
+	CreatedAt   string   `json:"created_at"`
+	Photos      []string `json:"photos,omitempty"` // 👈 ДОБАВИТЬ
 }
 
 // CreateIncident - создание новой заявки
@@ -79,6 +83,9 @@ func (h *IncidentHandler) CreateIncident(c *gin.Context) {
 		return
 	}
 
+	// Логируем полученные фото
+	log.Printf("📸 Получены фото при создании заявки: %v", req.Photos)
+
 	incident, err := h.incidentService.CreateIncident(
 		c.Request.Context(),
 		userID.(int),
@@ -88,6 +95,7 @@ func (h *IncidentHandler) CreateIncident(c *gin.Context) {
 		req.Lat,
 		req.Lng,
 		req.AddressText,
+		req.Photos, // 👈 ПЕРЕДАЕМ ФОТО
 	)
 
 	if err != nil {
@@ -107,6 +115,7 @@ func (h *IncidentHandler) CreateIncident(c *gin.Context) {
 		AddressText: incident.AddressText,
 		Status:      incident.Status,
 		CreatedAt:   incident.CreatedAt.Format("2006-01-02 15:04:05"),
+		Photos:      incident.Photos, // 👈 ВОЗВРАЩАЕМ ФОТО
 	})
 }
 
@@ -147,6 +156,7 @@ func (h *IncidentHandler) GetUserIncidents(c *gin.Context) {
 			AddressText: inc.AddressText,
 			Status:      inc.Status,
 			CreatedAt:   inc.CreatedAt.Format("2006-01-02 15:04:05"),
+			Photos:      inc.Photos, // 👈 ДОБАВЛЯЕМ ФОТО
 		})
 	}
 
@@ -199,6 +209,7 @@ func (h *IncidentHandler) GetIncidentByID(c *gin.Context) {
 		AddressText: incident.AddressText,
 		Status:      incident.Status,
 		CreatedAt:   incident.CreatedAt.Format("2006-01-02 15:04:05"),
+		Photos:      incident.Photos, // 👈 ДОБАВЛЯЕМ ФОТО
 	})
 }
 
@@ -334,5 +345,33 @@ func incidentToResponse(inc domain.Incident) IncidentResponse {
 		AddressText: inc.AddressText,
 		Status:      inc.Status,
 		CreatedAt:   inc.CreatedAt.Format("2006-01-02 15:04:05"),
+		Photos:      inc.Photos, // 👈 ДОБАВЛЯЕМ ФОТО
 	}
+}
+
+func (h *IncidentHandler) GetPublicIncidents(c *gin.Context) {
+    // Получаем все инциденты
+    incidents, err := h.incidentService.GetAllIncidents(c.Request.Context())
+    if err != nil {
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": "ошибка получения заявок",
+        })
+        return
+    }
+    
+    // Фильтруем только активные и в работе
+    var publicIncidents []domain.Incident
+    for _, inc := range incidents {
+        if inc.Status == "active" || inc.Status == "in_progress" {
+            publicIncidents = append(publicIncidents, inc)
+        }
+    }
+    
+    // Преобразуем в ответ (без чувствительных данных)
+    response := make([]IncidentResponse, 0, len(publicIncidents))
+    for _, inc := range publicIncidents {
+        response = append(response, incidentToResponse(inc))
+    }
+    
+    c.JSON(http.StatusOK, response)
 }

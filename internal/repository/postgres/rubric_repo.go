@@ -3,7 +3,7 @@ package postgres
 import (
 	"context"
 
-	"app/conscious-citizen/internal/domain"
+	"backend-project/internal/domain"
 
 	"github.com/jmoiron/sqlx"
 )
